@@ -1,3 +1,12 @@
+/**
+ * CPSC 587 W26 Assignment 4
+ * @name Holden Holzer
+ * @email holden.holzer@ucalgary.ca
+ *
+ * Modified from provided Assignment 4 - Boilerplate
+ * @authors Copyright 2019 Lakin Wecker, Jeremy Hart, Andrew Owens and Others (see AUTHORS)
+ */
+
 #pragma once
 
 #include <givio.h>
@@ -28,6 +37,12 @@
 #define TBL_IPF 1
 #define TBL_dt 0.01
 
+// defaults for the inextensible rope
+#define INR_IPF 30
+#define INR_dt 0.001
+
+// defaults for the inextensible rope
+
 namespace imgui_panel {
 	extern bool showPanel;
 	extern ImVec4 clear_color;
@@ -41,7 +56,8 @@ namespace imgui_panel {
 		CubeOfJelly,	//Part 3
 		HangingCloth,	//Part 4
 		Flag,
-		TableCloth
+		TableCloth,
+		InextensibleRope
 	};
 
 	// Simulation settings
@@ -60,6 +76,9 @@ namespace imgui_panel {
 	
 	// for the flag
 	extern glm::vec3 wind_velocity;
+
+	// for the rope
+	extern float sd_value;
 
 
 	// lambda function

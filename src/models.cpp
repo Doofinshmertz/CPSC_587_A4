@@ -1,3 +1,12 @@
+/**
+ * CPSC 587 W26 Assignment 4
+ * @name Holden Holzer
+ * @email holden.holzer@ucalgary.ca
+ *
+ * Modified from provided Assignment 4 - Boilerplate
+ * @authors Copyright 2019 Lakin Wecker, Jeremy Hart, Andrew Owens and Others (see AUTHORS)
+ */
+
 #include "models.hpp"
 
 namespace glm {
@@ -120,7 +129,7 @@ namespace simulation {
 			spring.mass_a = &mass_a;
 			spring.mass_b = &mass_b;
 			spring.ks = 30.0;
-			spring.kd = 0.1;
+			spring.kd = 0.5;
 			spring.r = 5.0;
 			spring.ka = 0.0f; // no air damping
 
@@ -437,7 +446,7 @@ namespace simulation {
 					vnm = -(masses[i].e) * vnm;
 					vn = c_norm * vnm;
 
-					// the new velocity magnitude in the tanget direction
+					// the new velocity magnitude in the tangent direction
 					// this simulates friction
 					vtm = 1.0f - ((masses[i].cf * vnm) / vtm);
 					// if less than zero just set to zero
@@ -1203,34 +1212,6 @@ namespace simulation {
 			SolveCollision();
 		}
 
-		void TableClothModel::ApplyRepulsion()
-		{
-			
-			// if two points come much closer together than is allowed,
-			// then apply a repulsive force between them to prevent intersection
-			float R = 0.5 * TTILE_SIZE;
-			R = R*R;
-			for (size_t i = 0; i < masses.size(); i++)
-			{
-				for (size_t j = i + 1; j < masses.size(); j++)
-				{
-					// calculate the distance between elements i and j
-					glm::vec3 q = masses[i].p - masses[j].p;
-					float dist = q.x * q.x + q.y*q.y + q.z * q.z;
-
-					// if this is less than the scanning radius then add a spring
-					if (dist < R)
-					{
-						float force = REPULSION_FACT / dist;
-						q = q * float(1.0f/ (sqrt(dist)));
-						q = q * force;
-						masses[i].f += q;
-						masses[j].f += -q;
-					}
-				}
-			}
-		}
-
 		void TableClothModel::SolveCollision()
 		{
 			// loop through every mass and check for collision with the table
@@ -1349,7 +1330,6 @@ namespace simulation {
 
 		void TableClothModel::UpdateMesh()
 		{
-
 			face_geometry.triangles().clear();
 
 			for (size_t i = 0; i < faces.size(); i++)
@@ -1367,5 +1347,130 @@ namespace simulation {
 			is_wireframe = _use_wireframe;
 		}
 
+		//////////////////////////////////////////////////
+		////           InextensibleRopeModel            ////----------------------------------------------------------
+		//////////////////////////////////////////////////
+
+		InextensibleRopeModel::InextensibleRopeModel()
+			: mass_geometry(givr::geometry::Radius(0.05f)),
+			  mass_style(givr::style::Colour(1.f, 0.f, 0.f),
+						 givr::style::LightPosition(100.f, 100.f, 100.f)),
+			  spring_geometry(), spring_style(givr::style::Colour(0.5f, 0.f, 0.5f))
+		{
+
+			masses.resize(ROPE_NUM);
+
+			for(size_t i = 0; i < masses.size(); i++)
+			{
+				glm::vec3 p = glm::vec3((ROPE_SPACING * float(i)), 0.0f, 0.0f);
+				masses[i].SetupMass(false, ROPE_MASS, p);
+			}
+
+			// make the first mass fixed
+			masses[0].fixed = true;
+			// create renderable
+			mass_render = givr::createInstancedRenderable(mass_geometry, mass_style);
+			spring_render = givr::createRenderable(spring_geometry, spring_style);
+		}
+
+		void InextensibleRopeModel::reset()
+		{
+			// As you add quantities to the primatives, they should be set here.
+			for (size_t i = 0; i < masses.size(); i++)
+			{
+				glm::vec3 p = glm::vec3((ROPE_SPACING * float(i)), 0.0f, 0.0f);
+				masses[i].SetupMass(false, ROPE_MASS, p);
+			}
+
+			// make the first mass fixed
+			masses[0].fixed = true;
+		}
+
+		void InextensibleRopeModel::step(float dt)
+		{
+			// sudo code:
+			// first loop, compute initial positions based on velocity and gravity
+			// then, compute corrections based using the FTL (follow the leader) algorithm
+			// second, compute velocity using the method described in  Müller M, Kim TY, Chentanez N. Fast Simulation of Inextensible Hair and Fur. VRIPHYS.
+			// 2012 May; 12 : 39 - 44
+
+			// position update
+			for(size_t i = 1; i < ROPE_NUM; i++)
+			{
+				primatives::Mass* mass = &masses[i];
+				
+				mass->p_prev = mass->p;
+				
+				// initial position guess
+				mass->p = mass->p + mass->v * dt + (g - mass->v * ROPE_ka) * dt * dt;
+
+				// FTL correction
+				// the parent has already been updated due to the order of the loop
+				glm::vec3 p_parent = masses[i-1].p;
+
+				// project position to within the radius of the parent
+				glm::vec3 disp = mass->p - p_parent;
+				float dist = glm::length(disp);
+
+				// apply the correction
+				mass->correction = disp * ( (ROPE_SPACING / dist) - 1.0f);
+				mass->p += mass->correction;
+			}
+
+			// velocity update
+			for (size_t i = 1; i < ROPE_NUM - 1; i++)
+			{
+				primatives::Mass* mass = &masses[i];
+				
+				// the velocity update algorithm for DFTL
+				mass->v = (mass->p - mass->p_prev - sd_value * masses[i+1].correction) / dt;
+			}
+
+			// update velocity for the last mass
+			masses[ROPE_NUM-1].v = (masses[ROPE_NUM - 1].p - masses[ROPE_NUM - 1].p_prev) / dt;
+		}
+
+		void InextensibleRopeModel::render(const ModelViewContext &view)
+		{
+			using namespace givr::geometry; // We use this alot in these functions
+
+			givr::addInstance(mass_render, glm::scale(glm::translate(glm::vec3(0.f)), glm::vec3(5.0f, 5.0f, 5.0f)) );
+			if(is_wireframe)
+			{
+				for (const primatives::Mass &mass : masses)
+				{
+					givr::addInstance(mass_render, glm::translate(mass.p));
+				}
+			}
+
+
+			
+			// add springs
+			spring_geometry.segments().clear();
+			for(size_t i = 0; i < masses.size()-1; i++)
+			{
+				spring_geometry.push_back(
+					Line(Point1(masses[i].p), Point2(masses[i+1].p)));
+			}
+
+			givr::updateRenderable(spring_geometry, spring_style, spring_render);
+
+			// Render
+			givr::style::draw(spring_render, view);
+			
+			givr::style::draw(mass_render, view);
+		}
+
+		bool InextensibleRopeModel::isValid() const
+		{
+			return primatives::allValid(masses) && glm::isallfinite(g);
+		}
+
+		void InextensibleRopeModel::setWireframe(bool _use_wireframe)
+		{
+			is_wireframe = _use_wireframe;
+		}
+
 	} // namespace models
 } // namespace simulation
+

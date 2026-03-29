@@ -1,3 +1,12 @@
+/**
+ * CPSC 587 W26 Assignment 4
+ * @name Holden Holzer
+ * @email holden.holzer@ucalgary.ca
+ *
+ * Modified from provided Assignment 4 - Boilerplate
+ * @authors Copyright 2019 Lakin Wecker, Jeremy Hart, Andrew Owens and Others (see AUTHORS)
+ */
+
 #include "imgui_panel.hpp"
 
 namespace imgui_panel {
@@ -16,6 +25,7 @@ namespace imgui_panel {
 		, {ModelType::HangingCloth,  "Hanging Cloth"}
 		, {ModelType::Flag, "Flag in Wind"}
 		, {ModelType::TableCloth, "Table Cloth"}
+		, {ModelType::InextensibleRope, "Inextensible Rope"}
 	};
 
 
@@ -31,6 +41,7 @@ namespace imgui_panel {
 	// custom stuff
 	bool is_wireframe = false;
 	glm::vec3 wind_velocity = {15.0f, 0.0f, 2.0f};
+	float sd_value = 1.0;
 
 	std::function<void(void)> draw = [](void) {
 		if (showPanel && ImGui::Begin("Panel", &showPanel, ImGuiWindowFlags_MenuBar)) {
@@ -95,6 +106,12 @@ namespace imgui_panel {
 			case ModelType::TableCloth:
 			{
 				ImGui::Checkbox("Show Wireframe", &is_wireframe);
+			}
+			break;
+			case ModelType::InextensibleRope:
+			{
+				ImGui::DragFloat("DFTL Sdamping factor", &sd_value, 0.01f, 0.5f, 1.0f);
+				ImGui::Checkbox("Show masses", &is_wireframe);
 			}
 			break;
 			}

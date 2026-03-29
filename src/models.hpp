@@ -1,3 +1,12 @@
+/**
+ * CPSC 587 W26 Assignment 4
+ * @name Holden Holzer
+ * @email holden.holzer@ucalgary.ca
+ *
+ * Modified from provided Assignment 4 - Boilerplate
+ * @authors Copyright 2019 Lakin Wecker, Jeremy Hart, Andrew Owens and Others (see AUTHORS)
+ */
+
 #pragma once
 
 #include <vector>
@@ -78,6 +87,13 @@
 #define TABLE_e 0.1f
 #define TABLE_cf 1.2f // coefficient of friction is set high so that the cloth does not slide of the table
 #define REPULSION_FACT TTILE_MASS * 100.0f
+
+// For the inextensible rope
+#define ROPE_NUM 100 // number of elements for the inextensible rope
+#define ROPE_SPACING 0.2f // the spacing in the rope
+#define ROPE_MASS 1.0f // the mass of each element in the rope
+#define ROPE_ka 0.1f // the viscous damping on the rope
+
 //Helper
 namespace glm {
 	bool isallfinite(glm::vec3 v);
@@ -94,6 +110,7 @@ namespace simulation {
 			float cf = 0.f; // coefficient of friction
 			glm::vec3 p = glm::vec3(0.f);
 			glm::vec3 p_prev = glm::vec3(0.f);
+			glm::vec3 correction = glm::vec3(0.f);
 			glm::vec3 v = glm::vec3(0.f);
 			glm::vec3 f = glm::vec3(0.f); // the current force to apply to this mass in the next update
 			// setup a mass
@@ -341,8 +358,7 @@ namespace simulation {
 			void render(const ModelViewContext &view);
 			bool isValid() const;
 			void setWireframe(bool _use_wireframe) override;
-			void SolveCollision();	   // assumes an infinate plane at y=0
-			void ApplyRepulsion(); // repulsive force that prevents self intersection
+			void SolveCollision();
 			bool is_wireframe = false; // set to switch to wireframe view
 
 			glm::vec3 g = {0.f, -9.81f, 0.f};
@@ -365,6 +381,36 @@ namespace simulation {
 			givr::geometry::TriangleSoup ground_geometry;
 			givr::style::Phong ground_style;
 			givr::RenderContext<givr::geometry::TriangleSoup, givr::style::Phong> ground_render;
+
+			// for wireframe view
+			givr::geometry::Sphere mass_geometry;
+			givr::style::Phong mass_style;
+			givr::InstancedRenderContext<givr::geometry::Sphere, givr::style::Phong> mass_render;
+
+			givr::geometry::MultiLine spring_geometry;
+			givr::style::LineStyle spring_style;
+			givr::RenderContext<givr::geometry::MultiLine, givr::style::LineStyle> spring_render;
+		};
+
+		class InextensibleRopeModel : public GenericModel
+		{
+		public:
+			InextensibleRopeModel();
+			void reset();
+			void step(float dt);
+			void render(const ModelViewContext &view);
+			bool isValid() const;
+			void setWireframe(bool _use_wireframe) override;
+			bool is_wireframe = false; // set to switch to wireframe view
+
+			glm::vec3 g = {0.f, -9.81f, 0.f};
+			float start_y = 1.0f;
+			float sd_value = 1.0f;
+
+		private:
+			void UpdatePositions();
+			// Simulation parts
+			std::vector<primatives::Mass> masses;
 
 			// for wireframe view
 			givr::geometry::Sphere mass_geometry;

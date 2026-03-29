@@ -1,89 +1,91 @@
 
 # Implementation Methods
-CPSC 587 Assignment 3,
+CPSC 587 Assignment 4,
 Holden Holzer, holden.holzer@ucalgary.ca
 ## AI Statement
 No AI was used. 
-## Local To Global Transform Matrix and Forward Kinematics
-Forward kinematics are implemented using a local to global coordinate system for each bone.
-Each bone has an associated transformation matrix that defines the position and rotation of the current bone relative to the parent bone. The local to global coordinate matrix is then calculated by chaining these transformation matrices from the current bone to the base bone.\
-\
-Forward kinematics is achieved by updating the matrices with the new bone length and angle values specified by the user.
-### The tranformation matrix of a specific bone
-The local to global matrix of a bone is defined by a rotation then a translation:
-$$ M_i = M_{i-1} \cdot T_i(d_{i-1},0,0) \cdot R_z(\theta_i)$$
-Where $M_i$ is the transformation matrix for bone i, which is composed of a rotation about $z$ by the angle of bone i and then a translation by the length of the previous bone $i-1$ in the x direction and finaly the transform of the parent bone $M_{i-1}$.
-## Inverse Kinematics with Jacobian Transpose
-Inverse kinematics was done using the algorithm outlined in the Assignment 3 Technical Document. A summary of the algorithm is given bellow. 
-1. While the error is greater than the allowed error do the following:
-2. calculate the position $e = f(\Theta)$
-3. calculate the difference between the current position and the target $\Delta{e} = e_{target} - e$
-4. calculate the Jacobian $j = \nabla{f(\Theta)}$
-5. Solve for the change in angles that moves the end effector towards the target $ \Delta{\Theta} = SolveDeltaAngles(j, \Delta{e})$
-6. Update the angles $\Theta \leftarrow \Theta + \Delta{\Theta}$
+## Spring and Mass Force Calculations
+Each spring is modeled as a connection between two masses. There are two forces that the spring imparts of the the masses. First the spring force which modeled as being linearly proportional to the change in length of the spring from the rest length of the spring:
+$$ F_s = -k(x - r)$$
+Where $F_s$ is the force in [N], $k$ is the spring constant in [N/m], $r$ is the rest length of the spring [m], and x is the difference in position between the ends of the spring [m]. \
+If we suppose that the position in 3 dimensions of the two masses at the ends of the spring are $\lbrace P, Q\rbrace$ then the spring force in 3 dimensions is: $$ \vec{F_s} = -k(\lvert\lvert P - Q \rvert\rvert - r) \cdot \frac{P - Q}{\lvert\lvert P - Q\rvert\rvert} $$
+The second force to consider is the viscous damping force, this is modeled as being linearly proportional to the speed of extension or contraction of the spring. $$ F_d = -c\frac{dx}{dt}$$
+Where $F_d$ is the damping force [N], $c$ is the viscous damping coefficient in [N*s/m], and dx/dt is the velocity of the extension of the spring in [m/s]. Suppose the velocities of the two masses are $\lbrace v_p, v_q\rbrace$ In 3 dimensions this force is:$$\vec{F_d} = -c \frac{(v_p - v_q)\cdot(P - Q)}{\lvert\lvert P - Q\rvert\rvert}\frac{(P - Q)}{\lvert\lvert P - Q\rvert\rvert}$$
+The resulting forces on each mass is:$$F_Q = F_s + F_d$$ $$F_P = -F_s - F_d = -F_Q$$
+During each iteration of the simulation, the forces from each spring are calculated and added to the forces on each mass.   
 
-### Jacobian approximation
-Assuming the position of the end effector is given by the function $\vec{e} = f(\Theta)$ where $\Theta = 
-\{\theta{_0}, \theta{_1}, ... , \theta{_n} \} $ The Jacobian is calculated using the following method:
-$$ j = \left[ \frac{\partial{\vec{f}}}{\partial{\theta{_1}}}, \frac{\partial{\vec{f}}}{\partial{\theta{_2}}}, ... , \frac{\partial{\vec{f}}}{\partial{\theta{_n}}} \right] $$
-Where: 
-$$\frac{\partial{\vec{f}}}{\partial{\theta{_i}}} \approx \frac{\vec{f(..., \theta{_i} + \epsilon, ...)} - \vec{f(..., \theta{_i} - \epsilon, ...)}}{2 \cdot \epsilon}$$
+## Position Update Method
+For this assignment the Semi-implicit Euler method was used to update the positions and velocities of each mass:$$\vec{v}(t+\Delta{t}) = \vec{v}(t) + \frac{\vec{F}}{m}\cdot \Delta{t}  $$ $$\vec{x}(t+\Delta{t}) = \vec{x}(t) + \vec{v}({t+\Delta{t}})\Delta{t}$$
+Where $\vec{F}$ is the total force on the mass being updated in [N], $m$ is the mass of the current mass, $\Delta{t}$ is the time step size in [s], $\vec{v}(t)$ is the velocity of the mass at time $t$ in [m/s], $\vec{v}(t + \Delta{t})$ is the velocity of the mass at time $t + \Delta{t}$, $\vec{x}(t)$ is the position of the mass at time $t$ in [m], $\vec{x}(t+\Delta{t})$ is the position of the mass at time $t+\Delta{t}$.
+$$$$
+## Linear Viscous Air Damping
+Because the spring damping only adds damping in the direction of the displacement between the two masses, it does not add damping to motion perpendicular to the spring, nor does it damp bulk motion of the connected masses. Without damping in these directions, the simulation could potentially become unstable. To prevent this we add damping against the motion of the masses. This can be thought of as linear viscous air damping (though forces from air are highly complex and non linear in reality). The force added to each mass is calculated using:$$\vec{F_{air}} = -k_a \cdot \vec{v}$$
+Where $\vec{F_{air}}$ is the damping force on the mass in [N], $k_a$ is the air damping coefficient [N*s/m], $\vec{v}$ is the velocity of the mass in [m/s]. 
+## Model 1: Mass on a Spring
+The mass on spring model is simply two masses connected by one spring in a gravity field, one with fixed position. The motion of the non fixed mass is driven by calculating the spring force on it, adding the "force" of gravity then updating the position and velocity using the Semi-implicit Euler method.
+## Chain Pendulum
+The Chain Pendulum model is a chain of masses connected by springs in a gravity field. Viscous air damping is also present in this model to prevent the model from swaying indefinitely.  
+## Cube of Jelly
+The Cube of Jelly is a 3D array of masses in a gravity field, the masses are connected by springs to their neighbors, linear viscous damping is present, Collisions are resolved using the impulse method with friction. \
+The connections between masses are setup such that each mass $m_i$ has a spring connecting it to any neighbor within a radius, that is any masses $m_j, m_i$ satisfying $ \lvert\lvert P_i - P_j\rvert\rvert < R$ have a spring between them. It was found to be advantageous to set the radius $R$ large enough such that masses are connected to masses that are located at least 2 indices over, rather than just the immediate neighbors, as this helps to prevent the cube from inverting on itself.  
+### Collision Handling
+The Cube of jelly must collide with the ground. The interaction between the ground and the cube of jelly was accomplished using the following methods. \
+**Collision Detection:** \
+Each mass $i$ stores its current position $\vec{x_i}(t)$ and previous position $\vec{x_i}(t + \Delta{t})$. We assume the ground is the $y=0$ plane. During each update, we check each mass. If the current position of the mass is bellow $y=0$ and the previous position was above $y=0$. Then that mass has hit the ground.\
+**Collision Resolution:** \
+For collision resolution, we use the equations presented in the lecture material "Collisions Slides".
+If a collision is detected, we know the collision normal is the $y$ axis $[0,1,0]$. The mass of the ground is assumed to be infinite so the resulting velocity in the $y$ direction simplifies to: $$-e \cdot v_y$$
+Where $e$ is the coefficient of restitution, and $v_y$ is the velocity in the y direction. \
+The magnitude (direction of the tangential velocity remains unchanged after the collision so only the magnitude is important here) of the new tangential velocity is calculated as: $$V_{t} = max( (v_t - c_f \cdot \Delta{v_y}), 0) $$
+Where $V_t$ is the magnitude of the new tangential velocity. $\Delta{v_y}$ is the change in $y$ velocity from the collision. $c_f$ is the coefficient of friction. $v_t$ is the old magnitude of the tangential velocity. \
+For simplicity, the position in the y direction is just set to 0 if a collision is detected (this was found to prevent the cube inverting on itself, since vertices were not being shoved deep into the cube in a collision update).   
 
-### Solving for the angle update
-The changes in the angles are calculated using the following equation (given in the Assignment 3 Technical Document:
-$$\Delta{\Theta} = \alpha J_\theta^T \Delta{e}$$
-where:
-$$ \alpha = \frac{\Delta{e} \cdot J_\theta J_\theta^T \Delta{e} }{J_\theta J_\theta^T \Delta{e} \cdot J_\theta J_\theta^T \Delta{e}}$$
+## Hanging Cloth
+The Hanging Cloth model is a 2-D array of masses in a gravity field with springs connecting masses to their neighbors and two corners fixed. The model also includes springs to prevent out of plane bending, and linear air resistance. 
+## Flag Model
+The flag model is nearly identical to the hanging cloth with one exception. The forces of air on on the model is different:
+### Flag Aerodynamic Forces
+The faces of the flag are defined as triangles, each triangle having corners defined by 3 masses we will denote as $\brace m_a, m_b, m_c \rbrace$. \
+Suppose $\vec{v_i} = \frac{1}{3} \cdot(\vec{v_a} + \vec{v_b} + \vec{v_c})$ is the average velocity of the triangle. \
+The velocity of the air is $\vec{U_{air}}$. \
+The relative velocity between the air and the face is then: $\vec{v_r} = \vec{U_{air}} - \vec{v_i}$.
 
-Here $\alpha$ is calculated as a normalized projection of $\Delta{e}$ on the movement vector $J_\theta^T \Delta{e}$. This ensures that the new angles do not result in the end effector moving by more than the length of $\Delta{e}$.
-## Linear Blend Skinning
-In linear blend skinning, the position of a particular vertex is computed by first converting its rest position from global coordinates to the local coordinates of the bone(s) to which it is attached in their rest position. Then the point transformed by the local to global transform of the bones in their posed position. The formula for a single bone is given bellow:
+The force of air on an object is proportional to: \
+(1) The area of the object, in the case of this model we use the cross product rule to calculate the area $A$ of each triangle face as: $$ \vec{d_{ba}} = \vec{P_b} - \vec{P_a}$$
+$$\vec{d_{ca}} = \vec{P_c} - \vec{P_a}$$
+$$ A = \frac{1}{2}\lvert\lvert d_{ba} \times d_{ca}\rvert\rvert$$
+$$ \vec{N} = \frac{d_{ba} \times d_{ca}}{\lvert\lvert d_{ba} \times d_{ca}\rvert\rvert}$$
+(2) The specific force is the momentum transported by the air to the object. First we calculate the amount of momentum carrying mass interacting with the surface as being proportional to the density $\rho$ of the air multiplied by the relative speed $v_{r}$ of the air $$\lvert\lvert \vec{v_{r}}\rvert\rvert * \rho$$
+(3) The amount of momentum each piece of mass of air deposits on the object (The change in velocity of the air). Here we split the forces into a normal and tangent component, since the velocity normal to the surface will be changed by much more than the velocity tangent to a surface: $$\vec{V_n} = (\vec{V_r}\cdot \vec{N})\vec{N}$$ $$\vec{V_t} = \vec{V_r} - \vec{V_n}$$
+The factors by which the velocity changes in each of these directions will be denoted as $C_{Dn}$ for the normal direction, and $C_{Dt}$ for the tangent direction.\
+Combining these factors gives the forces as: $$\vec{F_n} = C_{Dn} \rho A \lvert\lvert \vec{v_{r}}\rvert\rvert \vec{V_n}$$ $$\vec{F_t} = C_{Dt} \rho A \lvert\lvert \vec{v_{r}}\rvert\rvert \vec{V_t}$$
+For simplicity. By basic intuition of how air works, we will assume that the air nearly stops when it hits in the normal direction, but continues to slide along the surface in the tangent direction. So we chose a $C_{Dn}$ that is much larger than $C_{Dt}$. \
+If this model is an accurate enough model of the fluid surface interaction, then the flag should naturally oscillate when the wind speed is high enough (We have intentionally not added forced turbulence, as this model gives a much more natural look to the waving motion of the flag)        
+## Cloth Falling on Table
+The cloth falling on table model uses the hanging cloth combined with the collision resolution system from the Cube of Jelly. The ground is modified to only detect collisions within a radius R of the origin. This produces the collision of a circular table top.
+## Inextensible Chain
+The Inextensible Chain is a modification of the Chain Pendulum Model. Instead of connecting the masses with springs, the DFTL algorithm from [Müller M, Kim TY, Chentanez N. Fast Simulation of Inextensible Hair and Fur. VRIPHYS. 2012 May;12:39-44.] is used to update the masses. The algorithm is executed as follows.
 
-$$ p' = M_i' M_i^{-1} p $$
+1. Calculate an initial estimate of for the new positions of the masses based on gravity and linear air damping forces:$$\vec{x_i}(t+\Delta{t}) \leftarrow \vec{x_i}(t) + \vec{v}({t})\Delta{t} + \vec{a}*\Delta{t}^2$$
+2. calculate FTL (Follow the leader) correction: $$\vec{d_i} = (p_i - p_{i-1}) \left( \frac{R}{\lvert\lvert p_i - p_{i-1} \rvert\rvert} - 1\right)$$
+3. calculate the new position:$$\vec{x_i}(t+\Delta{t}) \leftarrow \vec{x_i}(t+\Delta{t}) + \vec{d_i}$$
+4. calculate the velocity correction:$$\vec{v_i}(t+\Delta{t}) = \frac{\vec{x_i}(t+\Delta{t}) - \vec{x_i}(t)- s_{damping} \cdot \vec{d_{i-1}}}{\Delta{t}}$$
 
-Where $p$ is the position of the point in its rest position, $M_i$ is the local to global matrix of bone $i$ in its rest position, $M_i'$ is the local to global matrix of the bone in its current pose position.\
-For linear blend skinning, a points position may be weighted between several bones, each with different associated weights. The equation for transforming a vertex using multiple bones is base on the equation given in the Assignment 3 Technical Document and is shown as follows:
-$$ p' = \sum_{i}w_{ij} \cdot M_i' M_i^{-1} p_j $$
-Where $w_{ij} is the weight of effect of bone $i$ on vertex $j$. Note that the sum of these weights for a particular vertex must be 1 for the operation to remain affine.
-$$\sum_{i} w_{ij} = 1 $$
-
-## Bonus 1: Damped Least Squares IK
-For Bonus 1, the damped least squares solver was implemented along with the jacobian transpose for inverse kinematics. The algorithm for inverse kinematics is the same as the one used for the jacobian transpose, but the methode for solving for the angle updates is different and shown bellow:
-$$\Delta{\Theta} = (J_{\theta}^T J_{\Theta} + \lambda^2 I^{n \times n})^{-1} \Delta{e}$$
-Where $\lambda$ is the 'damping' factor. By adding a sufficiently large $\lambda^2$ to the matrix $ J_{\theta}^T J_{\Theta} $ we can control the speed at which the iterative solver converges, higher damping factors generally result in the solver taking more iterations to converge. Lower damping factors result in the taking less iterations, but being more prone to diverge. The damping factor serves the same end purpose as the $\alpha$ value in the Jacobian Transpose method, with the value of $\alpha$ serving to bound the distance the arm moves in each iteration, meaning small values of $\alpha$ force the solution to converge more slowly and more stably.   
-
-## Bonus 2: Custom blending weights using Gaussian function
-Along with the provided blending weights, custom bending weights were also calculated for use in the linear blend skinning. The method used finds the distance from each vertex to each bone, then uses the Gaussian function to compute a weight for each bone. The algorithm used for calculating the distance to each bone is based on the one given in the Assignment 3 Technical Document and is summarized bellow:
-1. For each vertex $v_i$ do:
-2. For each bone $j$ do:
-3. Get the displacement vector from the start of bone $j$ to the start of bone $j+1$: $d = start_{j+1} - start_j$
-4. Get the displacement vector from the vertex to the start of bone $j$: $u = v_i - start_j$
-5. Project the vertex displacement along the bone and normalize by the bone length: $t = \frac{u \cdot d}{d \cdot d}$
-6. If the vertex is behind the bone ($t < 0$) then the distance is the length of $u$
-7. If the vertex is past the end of the bone ($t > 0$) then the distance is the length of $v_i - start_{j+1}$
-8. If the vertex is beside the bone, then the distance is the normal distance from the bone to the vertex: $||u - t*d||$
-
-Using this distance the Gaussian can be applied to get the relative weight of this bone on the vertex:
-$$ Gaussian(d_{ij}) = e^{-d_{ij}^2}$$
-Finally these weights must be normalized to get ensure the vertex remains affine after transformation:
-$$w_{ij} = \frac{e^{-d_{ij}^2}}{\sum_{j} e^{-d_{ij}^2}}$$
-The results Gaussian function in this blending scheme result in the vertices being most effected by the bones they are closest to. However, this method does produce some undesired behavior. In the monkey model, the ears and chin protrude out from the head and are effected more by bones that the rest of the head are not near. This results in the chin and ears moving and bending disproportionally relative to the rest of the head. Ideally we would want the chin and ears to move with the parts of the head to which they are attached. The problem with the current weight calculations is that it is based on straight line distance from vertex to bone, even if the vertex is part of geometry that does not contain the bone (e.g. the head mainly contains the last bone, but the chins geometry puts it near the second bone) this could be solved by manually assigning the weights (using the weight painting tool in Blender), or using a line trace to check if the straight line from the bone to the vertex has to pass through other geometry and modify the weights accordingly. 
+In testing this solution is stable for values of $s_{damping}$ very near 1.
 # Usage
 ## Building and Running
 To quickly build and run the program it is advised to run the provided shell scripts using the command:
 "./QuickBuild.sh" or "./CleanBuild.sh" these will build and run the program in a single command. \
-**Building**: To build the program navigate to the directory containing "src", "models", "libs", "CMakeLists.txt". Run the command "cmake -B build", then run the command "cmake --build build". The executable will be named "cpsc587_a3_hh" \
-**Running**: Run the command "./build/cpsc587_a3_hh" 
+**Building**: To build the program navigate to the directory containing "src", "models", "libs", "CMakeLists.txt". Run the command "cmake -B build", then run the command "cmake --build build". The executable will be named "cpsc587_a4_hh" \
+**Running**: Run the command "./build/cpsc587_a4_hh" 
 ## Controls
-* **Use Inverse Kinematics:** This input remains unchanged from the example code. Allows user to activate inverse kinematics.
-* **Max Iterations:** Set the maximum number of solver iterations. Higher numbers result in better accuracy, but lower solver speed.
-* **Tolerance:** Distance from the target position that is considered solved and the solver can stop iterating. 
-* **Finite step (rad):** The distance used for taking the numerical derivatives when calculating the jacobian.
-* **Solver Type:** What type of solver to use. Select from "Jacobian Transpose" and "Damped Least Squares".
-* **Alpha max:** The maximum distance that the Jacobian Transpose method is allowed to move the end effector by in a single step.
-* **lambda:** The damping factor used in the Damped Least Squares solver (The square of this value is added to the diagonals of the matrix to ensure it is diagonally dominant and therefore solvable).
-* **Use Skinning Model:** This input remains unchanged from the example code. Allows user to activate the skinning model instead of the bone model.
-* **Use Custom Calculated Weights:** Switch the weights from the provided pre-calculated weights to custom skinning weights calculated using the Gaussian weight function.
-* **Target Type:** This input remains unchanged from the example code. Allows the user to select a inverse kinematics target from: "Specific", "Animated", "Cursor".
-* **Specific Target Position:** Allows user to set the target position for the Specific target.
-* **Bone Length and angle controls:** This input remains unchanged from the example code. Allows user to set the lengths and angles of the bones for forward kinematics.
+* **Show Wireframe:** This input is available in the "Cube of Jelly", "Hanging Cloth", "Flag in Wind", and "Table Cloth" models, it switches the view to show the springs and masses in the model.
+* **Show Masses:** In the "Inextensible Rope" model, this input shows the locations of masses on the rope.
+* **Wind Velocity:** In the "Flag in Wind" model, this input allows the user to control the direction of and speed of the wind hitting the flag. 
+* **Reset View:** This input remains unchanged from the example code.
+* **Iterations Per Frame** This input remains unchanged from the example code.
+* **Model:** This input remains unchanged from the example code.
+* **Play Simulation:** This input remains unchanged from the example code.
+* **Reset Simulation:** This input remains unchanged from the example code.
+* **Step Simulation:** This input remains unchanged from the example code.
+* **Simulation dt (s):** This input remains unchanged from the example code.

@@ -1,4 +1,13 @@
-﻿#include "givio.h"
+﻿/**
+ * CPSC 587 W26 Assignment 4
+ * @name Holden Holzer
+ * @email holden.holzer@ucalgary.ca
+ *
+ * Modified from provided Assignment 4 - Boilerplate
+ * @authors Copyright 2019 Lakin Wecker, Jeremy Hart, Andrew Owens and Others (see AUTHORS)
+ */
+
+#include "givio.h"
 #include "givr.h"
 
 #include <glm/gtc/matrix_transform.hpp>
@@ -72,6 +81,9 @@ int main(void) {
 		= std::make_unique<simulation::models::MassOnSpringModel>();
 
 
+	imgui_panel::dt_simulation = MOS_dt; // Good idea to hard-code a good dt for each simulation
+	imgui_panel::number_of_iterations_per_frame = MOS_IPF;
+
 	/*
 	auto triangle = createRenderable(
 		Triangle(Point1(0.0, 1., 0.), Point2(-1., -1., 0.), Point3(1., -1., 0.)),
@@ -127,12 +139,26 @@ int main(void) {
 				imgui_panel::number_of_iterations_per_frame = TBL_IPF;
 			}
 			break;
+			case imgui_panel::ModelType::InextensibleRope:
+			{
+				model = std::make_unique<simulation::models::InextensibleRopeModel>();
+				imgui_panel::dt_simulation = INR_dt; // Good idea to hard-code a good dt for each simulation
+				imgui_panel::number_of_iterations_per_frame = INR_IPF;
+			}
+			break;
 			}
 		}
 
+		// allow changing the flag wind direction
 		if(model_type == imgui_panel::ModelType::Flag)
 		{
 			dynamic_cast<simulation::models::FlagModel*>(model.get())->wind = imgui_panel::wind_velocity;
+		}
+
+		// allow changing the the s damping value for the DFTL algorithm
+		if(model_type == imgui_panel::ModelType::InextensibleRope)
+		{
+			dynamic_cast<simulation::models::InextensibleRopeModel*>(model.get())->sd_value = imgui_panel::sd_value;
 		}
 
 		//Simulation updates
